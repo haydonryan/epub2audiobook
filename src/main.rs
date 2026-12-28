@@ -207,8 +207,7 @@ fn get_chapter_titles(doc: &mut EpubDoc<BufReader<File>>) -> Vec<String> {
             .toc
             .iter()
             .find(|toc| toc.content.to_string_lossy().contains(&path_string))
-            .map(|toc| toc.label.clone())
-            .unwrap_or_default();
+            .map_or_default(|toc| toc.label.clone());
 
         toc_titles.push(toc_title.clone());
         println!("  - Title from TOC Tag: <{toc_title}>");
