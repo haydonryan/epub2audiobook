@@ -1,39 +1,40 @@
-use regex::Regex;
+use crate::{Epub2AudiobookError, compile_regex};
 use std::fs;
 
 fn process_line(text: &str) -> (String, String) {
-    if text.chars().next().is_none() {
+    if text.is_empty() || text.starts_with('#') {
         return (String::new(), String::new());
     }
-    if text.starts_with('#') {
-        return (String::new(), String::new());
-    }
-    let ret = text.split_once("==");
-    if let Some((x, y)) = ret {
-        (x.to_string(), y.to_string())
-    } else {
-        println!("Custom Replacements File Syntax error - Ignoring line, no '==' found: {text}");
-        (String::new(), String::new())
-    }
-    //assert_eq!("cfg=".split_once('='), Some(("cfg", "")));
+    text.split_once("==").map_or_else(
+        || {
+            println!(
+                "Custom Replacements File Syntax error - Ignoring line, no '==' found: {text}"
+            );
+            (String::new(), String::new())
+        },
+        |(x, y)| (x.to_string(), y.to_string()),
+    )
 }
 
 fn process_file_text(text: &str) -> Vec<(String, String)> {
-    let mut ret: Vec<(String, String)> = Vec::new();
-    for line in text.lines() {
-        ret.push(process_line(line));
-    }
-    ret
+    text.lines().map(process_line).collect()
 }
 
-pub fn process_user_replacements(text: &str, replacements: &Vec<(String, String)>) -> String {
+/// Applies user-provided regular expression replacements to text.
+///
+/// # Errors
+/// Returns an error if a replacement regular expression fails to compile.
+pub fn process_user_replacements(
+    text: &str,
+    replacements: &[(String, String)],
+) -> Result<String, Epub2AudiobookError> {
     let mut ret = text.to_string();
 
     for replace in replacements {
-        let re = Regex::new(&replace.0).unwrap();
+        let re = compile_regex(&replace.0)?;
         ret = re.replace_all(&ret, &replace.1).to_string();
     }
-    ret
+    Ok(ret)
 }
 
 pub fn load_custom_replacements(filename: &str) -> Option<Vec<(String, String)>> {
@@ -100,7 +101,7 @@ fn should_return_vector_of_replacements() {
 }
 
 #[test]
-fn should_apply_all_replacements() {
+fn should_apply_all_replacements() -> Result<(), Epub2AudiobookError> {
     let replacements = process_file_text(
         "word==WORD\n\
             hi==hello",
@@ -108,6 +109,7 @@ fn should_apply_all_replacements() {
 
     let text = "hi there, word to your brother";
     let expected = "hello there, WORD to your brother";
-    let result = process_user_replacements(text, &replacements);
+    let result = process_user_replacements(text, &replacements)?;
     assert_eq!(expected, result);
+    Ok(())
 }
